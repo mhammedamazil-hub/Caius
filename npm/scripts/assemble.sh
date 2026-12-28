@@ -48,7 +48,6 @@ JSON
 
 pack caius-code-linux-x64 linux-x86_64.tar.gz linux '"x64"' caius
 pack caius-code-linux-arm64 linux-aarch64.tar.gz linux '"arm64"' caius
-pack caius-code-darwin cli-macos-universal.zip darwin '"x64", "arm64"' caius
 pack caius-code-win32-x64 windows-x64-portable.zip win32 '"x64"' caius.exe
 pack caius-code-win32-arm64 windows-arm64-portable.zip win32 '"arm64"' caius.exe
 

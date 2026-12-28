@@ -5,12 +5,6 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      only:
-        description: "all = every job. macos = only the macOS job (re-run it without rebuilding the rest)."
-        type: choice
-        options: [all, macos]
-        default: all
 
 permissions:
   contents: read
@@ -78,7 +72,6 @@ jobs:
 
   linux:
     name: Linux ${{ matrix.arch }}
-    if: ${{ inputs.only != 'macos' }}
     needs: prepare
     strategy:
       fail-fast: false
@@ -152,7 +145,6 @@ jobs:
 
   linux-riscv64:
     name: Linux riscv64 (terminal version)
-    if: ${{ inputs.only != 'macos' }}
     needs: prepare
     runs-on: ubuntu-24.04
     env:
@@ -183,52 +175,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: out-linux-riscv64, path: out }
 
-  macos:
-    name: macOS universal
-    needs: prepare
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: interface, path: rust/apps/caius-ui/dist }
-      - uses: Swatinem/rust-cache@v2
-        with: { workspaces: rust, key: release }
-      - name: Use the Apple certificate if there is one
-        env:
-          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          TEAM: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          if [ -z "$CERTIFICATE" ]; then
-            echo "::warning::No Apple certificate: macOS will warn before opening the app."
-            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"; exit
-          fi
-          {
-            echo "APPLE_CERTIFICATE=$CERTIFICATE"; echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"; echo "APPLE_SIGNING_IDENTITY=$IDENTITY"
-            echo "APPLE_ID=$APPLE_ID"; echo "APPLE_PASSWORD=$PASSWORD"; echo "APPLE_TEAM_ID=$TEAM"
-          } >> "$GITHUB_ENV"
-      - name: Build
-        working-directory: rust
-        run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --locked --release --target "$t" -p caius-cli -p caiusd; done
-          (cd apps/caius-app && npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg)
-          mkdir -p ../out ../cli
-          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg ../out/macos-universal.dmg
-          for b in caius caiusd; do
-            lipo -create -output "../cli/$b" "target/aarch64-apple-darwin/release/$b" "target/x86_64-apple-darwin/release/$b"
-            [ "$APPLE_SIGNING_IDENTITY" != - ] || codesign --force --sign - "../cli/$b"
-          done
-          cp README.md ../cli/ && cd ../cli && zip -qr ../out/cli-macos-universal.zip .
-      - uses: actions/upload-artifact@v4
-        with: { name: out-macos, path: out }
-
   windows:
     name: Windows ${{ matrix.arch }}
-    if: ${{ inputs.only != 'macos' }}
     needs: prepare
     strategy:
       fail-fast: false
@@ -263,7 +211,6 @@ jobs:
 
   android:
     name: Android (remote control)
-    if: ${{ inputs.only != 'macos' }}
     needs: prepare
     runs-on: ubuntu-24.04
     env:
@@ -318,7 +265,7 @@ jobs:
 
   publish:
     name: Sign, check and publish
-    needs: [prepare, linux, linux-riscv64, macos, windows, android]
+    needs: [prepare, linux, linux-riscv64, windows, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

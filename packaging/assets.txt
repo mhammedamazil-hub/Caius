@@ -36,14 +36,12 @@ linux-x86_64.rpm
 linux-x86_64.rpm.asc
 linux-x86_64.tar.gz
 linux-x86_64.tar.gz.asc
-macos-universal.dmg
 windows-arm64-portable.zip
 windows-arm64-symbols.zip
 windows-arm64.msi
 windows-x64-portable.zip
 windows-x64-symbols.zip
 windows-x64.msi
-cli-macos-universal.zip
 web.zip
 release-signing-key.asc
 SHA256SUMS.txt
