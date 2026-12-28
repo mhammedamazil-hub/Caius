@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0a0b10" />
+    <title>Caius</title>
+    <link rel="stylesheet" href="/caius/style.css" />
+  </head>
+  <body>
+    <div id="splash" aria-hidden="true"><div class="sp-glow"></div><div class="sp-stage"><svg class="sp-mark" viewBox="0 0 92 103" aria-hidden="true"><defs><linearGradient id="sp-g" x1=".7" y1="0" x2=".3" y2="1"><stop stop-color="#a5b4ff"/><stop offset=".55" stop-color="#7488ff"/><stop offset="1" stop-color="#3f50c4"/></linearGradient></defs><g class="sp-fill"><path fill="url(#sp-g)" d="M48 0C58 10 68 20 68 32C68 45 55 50 42 58C28 67 20 84 27 101C10 96 0 80 0 62C0 42 18 32 30 22C38 15 45 8 48 0Z"/><path fill="#8ea1ff" d="M78 49C88 56 91 64 91 72C91 92 70 102 40 102C50 96 59 88 59 80C59 75 54 72 46 71C58 64 70 58 78 49Z"/></g><g class="sp-flash"><path d="M48 0C58 10 68 20 68 32C68 45 55 50 42 58C28 67 20 84 27 101C10 96 0 80 0 62C0 42 18 32 30 22C38 15 45 8 48 0Z"/><path d="M78 49C88 56 91 64 91 72C91 92 70 102 40 102C50 96 59 88 59 80C59 75 54 72 46 71C58 64 70 58 78 49Z"/></g><g class="sp-trace"><path pathLength="1" d="M48 0C58 10 68 20 68 32C68 45 55 50 42 58C28 67 20 84 27 101C10 96 0 80 0 62C0 42 18 32 30 22C38 15 45 8 48 0Z"/><path class="sp-comet" pathLength="1" d="M48 0C58 10 68 20 68 32C68 45 55 50 42 58C28 67 20 84 27 101C10 96 0 80 0 62C0 42 18 32 30 22C38 15 45 8 48 0Z"/><path pathLength="1" d="M78 49C88 56 91 64 91 72C91 92 70 102 40 102C50 96 59 88 59 80C59 75 54 72 46 71C58 64 70 58 78 49Z"/><path class="sp-comet" pathLength="1" d="M78 49C88 56 91 64 91 72C91 92 70 102 40 102C50 96 59 88 59 80C59 75 54 72 46 71C58 64 70 58 78 49Z"/></g></svg><div class="sp-ring"></div><div class="sp-word"><span style="--n:0">C</span><span style="--n:1">a</span><span style="--n:2">i</span><span style="--n:3">u</span><span style="--n:4">s</span></div><div class="sp-line"></div></div></div>
+    <div id="caius"></div>
+    <script>
+      try {
+        const saved = localStorage.getItem("caius-theme");
+        if (saved === "light") document.documentElement.dataset.theme = "light";
+      } catch {}
+      document.getElementById("splash").dataset.at = String(Date.now());
+    </script>
+    <script type="module" src="/caius/boot.js"></script>
+  </body>
+</html>

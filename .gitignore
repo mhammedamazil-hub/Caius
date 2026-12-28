@@ -1,0 +1,24 @@
+node_modules
+.next
+.shots
+rust/target
+rust/apps/caius-ui/dist
+next-env.d.ts
+*.tsbuildinfo
+
+# Android / rust-android build outputs
+rust-android/target
+rust-android/app/build
+rust-android/.gradle
+rust-android/local.properties
+rust-android/app/src/main/jniLibs/*
+!rust-android/app/src/main/jniLibs/.gitkeep
+rust-android/app/src/main/assets/ui/*
+!rust-android/app/src/main/assets/ui/.gitkeep
+android/app/build
+android/.gradle
+android/local.properties
+*.keystore
+
+# npm package output (made by npm/scripts/assemble.sh)
+npm/out/

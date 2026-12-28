@@ -1,0 +1,32 @@
+[package]
+name = "caius-android"
+version.workspace = true
+# Keep the JNI export shim on edition 2021 so `forbid(unsafe_code)` remains
+# compatible with Rust's edition-dependent `no_mangle` attribute rules.
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "caius_android"
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+caius-client.workspace = true
+caius-protocol.workspace = true
+caius-remote.workspace = true
+caiusd.workspace = true
+caius-config.workspace = true
+caius-composio = { workspace = true, features = ["native"] }
+caius-provider.workspace = true
+caius-types.workspace = true
+anyhow.workspace = true
+jni.workspace = true
+iroh.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true

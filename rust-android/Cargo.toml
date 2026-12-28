@@ -1,0 +1,45 @@
+[workspace]
+members = ["."]
+resolver = "2"
+
+[package]
+name = "caius-local-android"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "The full Caius assistant running on an Android device itself (not remote access)"
+
+[lib]
+name = "caius_android"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "caius-local-server"
+path = "src/bin/server.rs"
+
+[dependencies]
+aes-gcm = "0.10.3"
+async-trait = "0.1.94"
+caius-composio = { path = "../rust/crates/caius-composio" }
+caius-types = { path = "../rust/crates/caius-types" }
+caius-wire = { path = "../rust/crates/caius-wire" }
+futures = "0.3"
+rand = "0.8"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "stream", "json"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["full"] }
+
+[profile.release]
+strip = "debuginfo"
+lto = "thin"
+codegen-units = 4
+opt-level = "s"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+rustls-platform-verifier = "0.7"

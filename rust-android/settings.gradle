@@ -1,0 +1,14 @@
+import org.gradle.api.initialization.resolve.RepositoriesMode
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        // rustls-platform-verifier's Android (Kotlin) half. Without it the native TLS verifier
+        // cannot start, and every HTTPS call fails with "failed to call native verifier".
+        maven { url = uri("https://github.com/rustls/rustls-platform-verifier/raw/maven-archive/android-release-support/maven/") }
+    }
+}
+rootProject.name = "caius-local-android"
+include ':app'

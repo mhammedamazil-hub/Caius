@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Caius",
+  "version": "0.1.0",
+  "identifier": "org.caius.desktop",
+  "build": { "frontendDist": "../caius-ui/dist" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Caius", "width": 1200, "height": 800, "minWidth": 380, "minHeight": 480 }],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://logos.composio.dev; connect-src ipc: http://ipc.localhost 'self' https://huggingface.co https://*.hf.co; frame-src artifact: http://artifact.localhost; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"] }
+}

@@ -1,0 +1,18 @@
+ALTER TABLE session ADD COLUMN cwd TEXT;
+ALTER TABLE session ADD COLUMN incognito INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE session ADD COLUMN provider TEXT;
+ALTER TABLE session ADD COLUMN model TEXT;
+ALTER TABLE mcp_server ADD COLUMN disabled_tools TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE routine ADD COLUMN cwd TEXT NOT NULL DEFAULT '';
+ALTER TABLE routine ADD COLUMN run_missed INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE event (session_id TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (session_id, seq)) WITHOUT ROWID;
+CREATE TABLE trusted_folder (path TEXT PRIMARY KEY, trusted_at INTEGER NOT NULL);
+CREATE TABLE artifact (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE, name TEXT NOT NULL, kind TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE(session_id, name, version));
+CREATE TABLE project_file (id INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE, name TEXT NOT NULL, idx INTEGER NOT NULL, body TEXT NOT NULL);
+CREATE VIRTUAL TABLE project_file_fts USING fts5(name, body, content='project_file', content_rowid='id', tokenize='porter unicode61');
+CREATE TRIGGER pf_ai AFTER INSERT ON project_file BEGIN INSERT INTO project_file_fts(rowid, name, body) VALUES (new.id, new.name, new.body); END;
+CREATE TRIGGER pf_ad AFTER DELETE ON project_file BEGIN INSERT INTO project_file_fts(project_file_fts, rowid, name, body) VALUES ('delete', old.id, old.name, old.body); END;
+CREATE TABLE routine_run (id TEXT PRIMARY KEY, routine_id TEXT NOT NULL REFERENCES routine(id) ON DELETE CASCADE, session_id TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, result TEXT);
+CREATE TABLE skill_state (name TEXT NOT NULL, path TEXT NOT NULL, hash TEXT NOT NULL, enabled INTEGER NOT NULL, source TEXT, commit_id TEXT, PRIMARY KEY (path));
+CREATE INDEX usage_time ON usage(created_at);
+CREATE INDEX run_session ON run(session_id, started_at);

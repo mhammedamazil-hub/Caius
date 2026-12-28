@@ -1,0 +1,52 @@
+name: npm
+
+# Runs after a GitHub release is published (see release.yml). It publishes the same binaries to npm
+# as `npm install -g caius-code`. A manual run needs the tag, for example v0.1.0.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, for example v0.1.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish caius-code to npm
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Download the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          mkdir -p release-files
+          gh release download "$TAG" -D release-files \
+            -p 'linux-*.tar.gz' -p 'windows-*-portable.zip'
+          ls -la release-files
+
+      - name: Build the npm packages
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: npm/scripts/assemble.sh release-files "${TAG#v}"
+
+      - name: Publish (platform packages first, the caius-code wrapper last)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          test -n "$NODE_AUTH_TOKEN" || { echo "::error::Add the secret NPM_TOKEN first."; exit 1; }
+          for d in npm/out/caius-code-*/; do
+            (cd "$d" && npm publish --access public)
+          done
+          (cd npm/out/caius-code && npm publish --access public)
