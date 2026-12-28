@@ -9,6 +9,19 @@ use std::time::Duration;
 
 type Res = Result<Value, (u16, String)>;
 
+/// Explains a failed request to Composio: the message the person sees, plus what the network layer reported.
+fn reach_error(prefix: &str, e: &reqwest::Error) -> String {
+    let kind = if e.is_timeout() { "timeout" } else if e.is_connect() { "connect" } else if e.is_request() { "request" } else if e.is_body() { "body" } else { "other" };
+    let mut chain = Vec::new();
+    let mut src = std::error::Error::source(e);
+    while let Some(s) = src {
+        chain.push(s.to_string());
+        src = s.source();
+    }
+    let detail = if chain.is_empty() { e.to_string() } else { chain.join(": ") };
+    format!("{prefix} [{kind}: {detail}]")
+}
+
 fn now() -> i64 {
     now_ms() / 1000
 }
@@ -41,7 +54,7 @@ impl Core {
             Some(c) => c,
             None => {
                 let body = byoa::registration(&redirect).to_string();
-                let r = self.http.post(&p.register).header("content-type", "application/json").body(body).timeout(Duration::from_secs(20)).send().await.map_err(|_| (502, "Composio could not be reached. Check your connection and try again.".to_string()))?;
+                let r = self.http.post(&p.register).header("content-type", "application/json").body(body).timeout(Duration::from_secs(20)).send().await.map_err(|e| (502, reach_error("Composio could not be reached. Check your connection and try again.", &e)))?;
                 let text = r.text().await.unwrap_or_default();
                 let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
                 let Some(c) = v["client_id"].as_str() else {
@@ -92,7 +105,7 @@ impl Core {
             .timeout(Duration::from_secs(20))
             .send()
             .await
-            .map_err(|_| (502, "Composio could not be reached.".to_string()))?;
+            .map_err(|e| (502, reach_error("Composio could not be reached.", &e)))?;
         let t = r.text().await.unwrap_or_default();
         Ok(serde_json::from_str(&t).unwrap_or(Value::Null))
     }
@@ -129,7 +142,7 @@ impl Core {
         if !session.is_empty() {
             req = req.header("mcp-session-id", session);
         }
-        let r = req.body(body.to_string()).timeout(Duration::from_secs(120)).send().await.map_err(|_| (502, "Composio did not answer. Check your connection.".to_string()))?;
+        let r = req.body(body.to_string()).timeout(Duration::from_secs(120)).send().await.map_err(|e| (502, reach_error("Composio did not answer. Check your connection.", &e)))?;
         let status = r.status().as_u16();
         let sid = r.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::to_string);
         let raw = r.text().await.unwrap_or_default();
