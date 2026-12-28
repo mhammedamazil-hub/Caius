@@ -198,9 +198,9 @@ jobs:
           usesh: true
           mem: 8192
           prepare: |
-            mkdir -p /usr/local/etc/pkg/repos
-            echo 'FreeBSD: { url: "pkg+http://pkg.FreeBSD.org/${ABI}/latest" }' > /usr/local/etc/pkg/repos/FreeBSD.conf
-            pkg update -f && pkg install -y rust git cmake
+            env ASSUME_ALWAYS_YES=yes pkg bootstrap -f
+            env ASSUME_ALWAYS_YES=yes pkg update -f
+            env ASSUME_ALWAYS_YES=yes pkg install -y rust git cmake
           run: sh packaging/freebsd.sh
       - uses: actions/upload-artifact@v4
         with: { name: "out-freebsd-${{ matrix.arch }}", path: out }

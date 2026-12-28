@@ -9,6 +9,9 @@ val copyUi by tasks.registering(Sync::class) {
     from("../../public/caius") { exclude("icon.svg") }
     from("../../rust/apps/caius-ui/index.html")
     into(ui.map { it.dir("ui") })
+    // The release job downloads the built interface into public/caius, which also has an index.html.
+    // The newer file from caius-ui is the one we want, so duplicates are allowed and the last one wins.
+    duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.INCLUDE
 }
 
 android {

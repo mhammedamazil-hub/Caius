@@ -10,9 +10,9 @@ description: One assistant for chat and code that runs on your own computer.
 homepage: https://github.com/${REPO}
 license: MIT OR Apache-2.0
 contents:
-  - { src: "${STAGE}/caius", dst: /usr/bin/caius }
-  - { src: "${STAGE}/caiusd", dst: /usr/bin/caiusd }
-  - { src: "${STAGE}/caius-app", dst: /usr/bin/caius-app }
+  - { src: "stage/caius", dst: /usr/bin/caius }
+  - { src: "stage/caiusd", dst: /usr/bin/caiusd }
+  - { src: "stage/caius-app", dst: /usr/bin/caius-app }
   - { src: packaging/linux/caius.desktop, dst: /usr/share/applications/org.caius.desktop.desktop }
   - { src: rust/apps/caius-app/icons/icon.png, dst: /usr/share/icons/hicolor/512x512/apps/org.caius.desktop.png }
 overrides:
