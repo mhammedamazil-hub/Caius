@@ -5,6 +5,12 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      only:
+        description: "all = every job. macos = only the macOS job (re-run it without rebuilding the rest)."
+        type: choice
+        options: [all, macos]
+        default: all
 
 permissions:
   contents: read
@@ -72,6 +78,7 @@ jobs:
 
   linux:
     name: Linux ${{ matrix.arch }}
+    if: ${{ inputs.only != 'macos' }}
     needs: prepare
     strategy:
       fail-fast: false
@@ -145,6 +152,7 @@ jobs:
 
   linux-riscv64:
     name: Linux riscv64 (terminal version)
+    if: ${{ inputs.only != 'macos' }}
     needs: prepare
     runs-on: ubuntu-24.04
     env:
@@ -177,6 +185,7 @@ jobs:
 
   freebsd:
     name: FreeBSD ${{ matrix.arch }} (terminal version)
+    if: ${{ inputs.only != 'macos' }}
     needs: prepare
     runs-on: ubuntu-24.04
     # The aarch64 system is emulated, which is slow.
@@ -250,6 +259,7 @@ jobs:
 
   windows:
     name: Windows ${{ matrix.arch }}
+    if: ${{ inputs.only != 'macos' }}
     needs: prepare
     strategy:
       fail-fast: false
@@ -284,6 +294,7 @@ jobs:
 
   android:
     name: Android (remote control)
+    if: ${{ inputs.only != 'macos' }}
     needs: prepare
     runs-on: ubuntu-24.04
     env:
