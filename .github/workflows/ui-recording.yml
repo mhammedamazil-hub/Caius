@@ -38,7 +38,23 @@ jobs:
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 --directory rust/apps/caius-ui/dist > /tmp/http.log 2>&1 &
           sleep 2
+          set -x
           python3 scripts/record-logo.py
+
+      - name: Keep the diagnostics
+        if: always()
+        run: |
+          ls -la /tmp/caius-recording 2>/dev/null || true
+          cat /tmp/http.log 2>/dev/null | tail -20 || true
+          ffmpeg -version | head -1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recording-diagnostics
+          path: |
+            /tmp/http.log
+            /tmp/caius-recording
+          if-no-files-found: ignore
 
       - name: Commit the files to this branch
         run: |
