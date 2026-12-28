@@ -8,6 +8,7 @@ name: Mobile release (v1)
 on:
   push:
     tags: ["v1-phone", "v1-remote"]
+    branches: ["arena/836d9592-caius"] # TEMPORARY dry run; removed after it passes
   workflow_dispatch:
 
 permissions:
@@ -23,7 +24,7 @@ env:
 jobs:
   phone:
     name: Phone app (on-device)
-    if: github.ref_name == 'v1-phone' || github.event_name == 'workflow_dispatch'
+    if: github.ref_name == 'v1-phone' || github.event_name == 'workflow_dispatch' || github.ref_name == 'arena/836d9592-caius'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -111,7 +112,7 @@ jobs:
 
   remote:
     name: Remote access app
-    if: github.ref_name == 'v1-remote' || github.event_name == 'workflow_dispatch'
+    if: github.ref_name == 'v1-remote' || github.event_name == 'workflow_dispatch' || github.ref_name == 'arena/836d9592-caius'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
