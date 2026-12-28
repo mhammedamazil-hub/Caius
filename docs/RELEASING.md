@@ -1,6 +1,6 @@
 # Making a release
 
-`.github/workflows/release.yml` builds the 58 files in `packaging/assets.txt` and fails if one is missing.
+`.github/workflows/release.yml` builds the 52 files in `packaging/assets.txt` and fails if one is missing or extra.
 
 **Try it first.** Actions → Release → Run workflow. It builds everything, signs with keys made for that run, and publishes nothing. Download the result under *Artifacts → release*. It also pushes test container images to `ghcr.io`.
 
@@ -26,5 +26,7 @@ git tag v0.1.0 && git push origin v0.1.0
 ```
 
 Windows files are not signed, so SmartScreen may warn.
+
+After the release is published, the **npm** workflow (`.github/workflows/npm-release.yml`) publishes `caius-code` from the same files. GitHub only runs release-triggered workflows from the default branch, so the workflow must be on `main` before a release. To publish a release that was already made, run that workflow by hand with the tag, for example `v0.1.0`. It needs the secret `NPM_TOKEN`.
 
 **Check a download:** `gpg --import release-signing-key.asc && gpg --verify SHA256SUMS.txt.asc && sha256sum -c SHA256SUMS.txt --ignore-missing`
