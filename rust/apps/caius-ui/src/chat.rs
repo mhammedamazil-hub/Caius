@@ -191,10 +191,20 @@ fn item(i: Item) -> AnyView {
         Kind::Artifact(id, name, version) => {
             let app = expect_context::<App>();
             let (n, note) = (name.clone(), format!("Version {version}. Open the preview."));
+            // The preview shows here in the conversation, in the same isolated frame as the side panel.
+            let src = RwSignal::new(String::new());
+            let (for_frame, title) = (id.clone(), name.clone());
+            spawn_local(async move {
+                let url = if bridge::web() { web::artifact_url(&for_frame, None) } else { artifact_url(&for_frame).await };
+                drop(src.try_set(url));
+            });
             view! {
-                <button class="made" on:click=move |_| app.panel.set(Some(Panel::Artifact(id.clone(), n.clone())))>
-                    <Icon name="file"/><span class="text"><strong>{name}</strong><span class="soft">{note}</span></span><Icon name="right"/>
-                </button>
+                <div class="made-card">
+                    <button class="made" on:click=move |_| app.panel.set(Some(Panel::Artifact(id.clone(), n.clone())))>
+                        <Icon name="file"/><span class="text"><strong>{name}</strong><span class="soft">{note}</span></span><Icon name="right"/>
+                    </button>
+                    <iframe class="made-preview" title=title sandbox="allow-scripts allow-forms allow-modals" src=src></iframe>
+                </div>
             }
             .into_any()
         }
@@ -499,6 +509,16 @@ pub fn Chat() -> impl IntoView {
     let log = NodeRef::<leptos::html::Div>::new();
     let picker = NodeRef::<leptos::html::Input>::new();
     let home = Memo::new(move |_| app.session.with(Option::is_none) && app.items.with(Vec::is_empty));
+    // The browser and the Android app keep the name with the chats. It is asked for once.
+    let name = RwSignal::new(String::new());
+    let known = RwSignal::new(false);
+    if bridge::web() {
+        spawn_local(async move {
+            web::ready().await;
+            name.set(web::with(|s| s.name.clone()).unwrap_or_default());
+            known.set(true);
+        });
+    }
     let ready = move || !app.draft.with(|t| t.trim().is_empty()) || attachments.with(|a| !a.is_empty());
 
     let send = move || app.send();
@@ -637,8 +657,15 @@ pub fn Chat() -> impl IntoView {
             <Show when=move || home.get()>
                 <div class="hero">
                     <Flame/>
-                    <h1>{greeting(js_sys::Date::new_0().get_hours())}</h1>
+                    <h1>{move || {
+                        let hour = js_sys::Date::new_0().get_hours();
+                        match name.get() {
+                            n if n.is_empty() => greeting(hour).to_string(),
+                            n => format!("{}, {n}", greeting(hour)),
+                        }
+                    }}</h1>
                     <p>"How can I help you today?"</p>
+                    <Show when=move || known.get() && name.get().is_empty()><Onboarding name=name/></Show>
                 </div>
             </Show>
             <Show when=move || !home.get()>
@@ -739,5 +766,27 @@ mod tests {
             [4, 5, 12, 18, 23].map(greeting),
             ["Good evening!", "Good morning!", "Good afternoon!", "Good evening!", "Good evening!"]
         );
+    }
+}
+
+/// The first visit asks what to call the person. The answer is kept with the chats.
+#[component]
+fn Onboarding(name: RwSignal<String>) -> impl IntoView {
+    let draft = RwSignal::new(String::new());
+    let keep = move || {
+        let n: String = draft.get_untracked().trim().chars().take(40).collect();
+        if n.is_empty() {
+            return;
+        }
+        web::with(|s| s.name = n.clone());
+        web::save(0.0);
+        name.set(n);
+    };
+    view! {
+        <form class="onboard" on:submit=move |e| { e.prevent_default(); keep(); }>
+            <p>"What should Caius call you?"</p>
+            <input aria-label="Your name" maxlength="40" placeholder="Your name" prop:value=draft on:input=move |e| draft.set(event_target_value(&e))/>
+            <button class="btn" type="submit">"Continue"</button>
+        </form>
     }
 }

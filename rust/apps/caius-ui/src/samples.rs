@@ -1,14 +1,6 @@
 //! Words and pages of the browser preview. See `engine.rs`.
 use caius_types::Plan;
 
-/// First messages of the sample chats, oldest first.
-pub const RECENT: [&str; 4] = [
-    "Plan my next project launch",
-    "Create a 3D scene with a floating cube",
-    "Explain quantum computing simply",
-    "Design a modern hero section",
-];
-
 pub const SKILLS: [(&str, &str); 7] = [
     ("plan", "Break a task into steps before starting it."),
     ("review", "Read a change and point out what could go wrong."),

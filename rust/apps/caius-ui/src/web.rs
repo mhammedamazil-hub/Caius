@@ -23,15 +23,20 @@ thread_local! {
     static SAVED: Cell<u64> = const { Cell::new(0) };
     static HASHER: std::hash::RandomState = std::hash::RandomState::new();
     static PLAYING: RefCell<HashSet<String>> = RefCell::default();
-    static WORKSPACE: String = recall("workspace").unwrap_or_else(|| {
-        let id = caius_types::new_id();
-        remember("workspace", &id);
-        id
-    });
+    /// The id of the chats kept for this device. Set once, in `ready`.
+    static WORKSPACE: RefCell<String> = const { RefCell::new(String::new()) };
+    /// True once the saved state has been read.
+    static LOADED: Cell<bool> = const { Cell::new(false) };
+    /// False when a saved state could not be read: then nothing is written over it.
+    static WRITABLE: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn with<T>(f: impl FnOnce(&mut State) -> T) -> Option<T> {
     ENGINE.with_borrow_mut(|e| e.as_mut().map(f))
+}
+
+fn workspace() -> String {
+    WORKSPACE.with_borrow(Clone::clone)
 }
 
 /// One request to the state store. The body is `None` when nothing is stored yet.
@@ -41,29 +46,68 @@ async fn store(method: &str, body: Option<String>) -> Result<Option<String>, JsV
     if let Some(b) = body {
         init.set_body(&b.into());
     }
-    let url = format!("/api/caius/state/{}", WORKSPACE.with(String::clone));
+    let url = format!("/api/caius/state/{}", workspace());
     let window = web_sys::window().ok_or(JsValue::NULL)?;
     let r: web_sys::Response = JsFuture::from(window.fetch_with_str_and_init(&url, &init)).await?.unchecked_into();
-    if !r.ok() || r.status() == 204 {
+    // Nothing stored yet is normal. Any other failure must never look like an empty state.
+    if r.status() == 204 || r.status() == 404 {
         return Ok(None);
+    }
+    if !r.ok() {
+        return Err(JsValue::from_str("The state store did not answer."));
     }
     Ok(JsFuture::from(r.text()?).await?.as_string())
 }
 
+/// The id of the chats this device keeps, when the device offers one. The device keeps the same
+/// id across restarts, so chats survive a new local address.
+async fn store_workspace() -> Option<String> {
+    let window = web_sys::window()?;
+    let r: web_sys::Response =
+        JsFuture::from(window.fetch_with_str("/api/caius/workspace")).await.ok()?.unchecked_into();
+    if !r.ok() {
+        return None;
+    }
+    let text = JsFuture::from(r.text().ok()?).await.ok()?.as_string()?;
+    serde_json::from_str::<Value>(&text).ok()?["id"].as_str().map(str::to_string)
+}
+
 /// Wait until the state is loaded. The first caller loads it.
-async fn ready() {
+pub async fn ready() {
     if LOADING.replace(true) {
-        while ENGINE.with_borrow(Option::is_none) {
+        while !LOADED.get() {
             TimeoutFuture::new(15).await;
         }
         return;
     }
-    let saved = store("GET", None).await.ok().flatten();
-    // A state from another version that no longer fits starts over with the samples.
-    let mut state = saved.and_then(|s| serde_json::from_str::<State>(&s).ok()).unwrap_or_else(State::sample);
+    let id = match store_workspace().await {
+        Some(id) => id,
+        None => recall("workspace").unwrap_or_else(|| {
+            let id = caius_types::new_id();
+            remember("workspace", &id);
+            id
+        }),
+    };
+    remember("workspace", &id);
+    WORKSPACE.set(id);
+    // A failed read is retried, never replaced by a blank state: a blank state written now would
+    // erase the saved one.
+    let (mut state, writable) = loop {
+        match store("GET", None).await {
+            Ok(None) => break (State::sample(), true),
+            Ok(Some(raw)) => match serde_json::from_str::<State>(&raw) {
+                Ok(st) => break (st, true),
+                // A state from another version that cannot be read stays untouched on the server.
+                Err(_) => break (State::sample(), false),
+            },
+            Err(_) => TimeoutFuture::new(1500).await,
+        }
+    };
     state.upgrade();
     let pending = state.pending();
     ENGINE.set(Some(state));
+    WRITABLE.set(writable);
+    LOADED.set(true);
     pending.into_iter().for_each(play);
 }
 
@@ -71,6 +115,9 @@ async fn ready() {
 /// a time, so an older state never replaces a newer one. Without the server the preview still
 /// works until reload.
 pub fn save(wait: f64) {
+    if !WRITABLE.get() {
+        return;
+    }
     DUE.set(DUE.get().min(js_sys::Date::now() + wait));
     if SAVING.replace(true) {
         return;
@@ -193,11 +240,12 @@ pub fn artifact_url(id: &str, version: Option<usize>) -> String {
 
 /// A name for this browser's artifacts that says nothing about it.
 pub fn source(id: &str) -> String {
-    format!("{}:{id}", WORKSPACE.with(String::clone))
+    format!("{}:{id}", workspace())
 }
 
 /// Put the sample content back.
 pub fn reset() {
     ENGINE.set(Some(State::sample()));
+    WRITABLE.set(true);
     save(0.0);
 }

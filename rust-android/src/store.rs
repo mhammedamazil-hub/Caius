@@ -87,6 +87,25 @@ impl Store {
         write_atomic(&self.root.join("state").join(format!("{id}.json")), clean.as_bytes()).map_err(|e| e.to_string())
     }
 
+    /// The chats this phone keeps. The most recently saved one is reused, so a new local address
+    /// after a restart still opens the same chats. A new id is made only when none exists yet.
+    pub fn workspace(&self) -> String {
+        let newest = fs::read_dir(self.root.join("state"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let id = e.file_name().to_string_lossy().strip_suffix(".json")?.to_string();
+                if !valid_ws(&id) {
+                    return None;
+                }
+                Some((e.metadata().ok()?.modified().ok()?, id))
+            })
+            .max()
+            .map(|(_, id)| id);
+        newest.unwrap_or_else(caius_types::new_id)
+    }
+
     pub fn publish(&self, source: &str, name: &str, kind: &str, body: &str) -> Result<Value, String> {
         if body.len() > 2 * 1024 * 1024 {
             return Err("too large".into());

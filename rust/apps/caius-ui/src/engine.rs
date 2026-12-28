@@ -147,6 +147,9 @@ pub struct State {
     /// Raised when saved states need a change. See `upgrade`.
     #[serde(default)]
     version: u32,
+    /// What the person asked to be called. Asked once, on the first visit.
+    #[serde(default)]
+    pub name: String,
     memories: Vec<Value>,
     providers: Vec<Value>,
     default: (String, String),
@@ -299,16 +302,14 @@ impl Chat {
 impl State {
     /// The content a new visitor sees.
     pub fn sample() -> State {
-        let mut s = State {
+        State {
+            name: String::new(),
             chats: vec![],
             artifacts: vec![],
             projects: vec![],
             designs: vec![],
             version: 1,
-            memories: vec![
-                json!({"id": new_id(), "subject": "answer style", "fact": "prefers short answers with an example", "scope": "global", "origin": "user_stated", "use_count": 6, "pinned": true}),
-                json!({"id": new_id(), "subject": "scripts", "fact": "uses Python 3.12", "scope": "global", "origin": "user_stated", "use_count": 2, "pinned": false}),
-            ],
+            memories: vec![],
             providers: vec![
                 json!({"name": "claude", "kind": "anthropic", "base_url": "https://api.anthropic.com", "cost": "paid", "models": ["claude-sonnet-5-6"]}),
                 json!({"name": "local", "kind": "ollama", "base_url": "http://127.0.0.1:11434", "cost": "free", "models": []}),
@@ -326,25 +327,7 @@ impl State {
                 json!({"id": new_id(), "name": "Weekly summary", "cron": "0 9 * * 1", "prompt": "Summarise what changed this week", "cwd": "~/projects", "enabled": false}),
             ],
             permissions: Default::default(),
-        };
-        // Oldest first, so the list shows them in the opposite order.
-        for (i, prompt) in samples::RECENT.iter().enumerate() {
-            let mut c = Chat::new(prompt.to_string());
-            c.updated_at -= (samples::RECENT.len() - i) as i64 * 3_600_000;
-            let id = c.id.clone();
-            s.chats.push(c);
-            s.start(&id, prompt.to_string(), false);
-            while s.next(&id).is_some() {}
-            let plan = s.replay(&id, 0).into_iter().find_map(|(_, e)| match e {
-                E::PlanProposed { run, .. } => Some(run),
-                _ => None,
-            });
-            if let Some(run) = plan {
-                let _ = s.handle(M::ApprovePlan { run, approve: true, edits: None });
-                while s.next(&id).is_some() {}
-            }
         }
-        s
     }
 
     /// Bring a state that an earlier version saved up to date.
@@ -1179,13 +1162,12 @@ mod tests {
     }
 
     #[test]
-    fn samples_fill_the_view_in_the_designed_order() {
+    fn a_new_visitor_starts_with_no_chats() {
         let mut s = State::sample();
+        assert!(s.chats.is_empty() && s.artifacts.is_empty(), "no demo chats");
+        assert!(s.name.is_empty(), "the name is asked on the first visit");
         let v = s.handle(M::ListSessions { query: None, limit: Some(60) }).expect("list");
-        let titles: Vec<&str> = v.as_array().into_iter().flatten().filter_map(|x| x["title"].as_str()).collect();
-        assert_eq!(titles.len(), 4);
-        assert!(titles[0].starts_with("Design a modern hero") && titles[3].starts_with("Plan my next project"));
-        assert_eq!(s.handle(M::ProviderList).expect("providers")["default"]["model"], "claude-sonnet-5-6");
+        assert_eq!(v.as_array().map(Vec::len), Some(0));
     }
 
     #[test]

@@ -7,6 +7,7 @@ use crate::shell::Pop;
 use crate::*;
 use caius_wire::Format;
 use gloo_timers::future::TimeoutFuture;
+use std::collections::HashSet;
 
 /// A sheet in front of the page.
 #[derive(Clone, PartialEq)]
@@ -328,10 +329,22 @@ pub async fn add_local(app: App, name: &str, port: u16, key: String, through_lin
 }
 
 #[component]
-fn ProviderCard(p: Provider) -> impl IntoView {
+fn ProviderCard(p: Provider, open: RwSignal<HashSet<String>>) -> impl IntoView {
     let app = expect_context::<App>();
-    let (armed, busy, all) = (RwSignal::new(false), RwSignal::new(false), RwSignal::new(false));
+    let (armed, busy) = (RwSignal::new(false), RwSignal::new(false));
     let id = StoredValue::new(p.id.clone());
+    // Kept by the page, not by the card: a switched model re-draws the cards, and the list stays open.
+    let all = Memo::new(move |_| open.with(|s| s.contains(&id.get_value())));
+    let all_set = move |on: bool| {
+        let key = id.get_value();
+        open.update(|s| {
+            if on {
+                s.insert(key);
+            } else {
+                s.remove(&key);
+            }
+        });
+    };
     let me = StoredValue::new(p.clone());
     let done = move |r: Result<Value, String>| async move {
         match r {
@@ -403,7 +416,7 @@ fn ProviderCard(p: Provider) -> impl IntoView {
                         <input class="toggle" type="checkbox" role="switch" prop:checked=m.on on:change=move |e| switch(name.clone(), event_target_checked(&e))/></label>
                 }
             }).collect_view()}
-            {move || (count > 6 && !all.get()).then(|| view! { <button class="acc-link more-models" on:click=move |_| all.set(true)><span class="text">{format!("Show all {count} models")}</span><Icon name="down"/></button> })}
+            {move || (count > 6 && !all.get()).then(|| view! { <button class="acc-link more-models" on:click=move |_| all_set(true)><span class="text">{format!("Show all {count} models")}</span><Icon name="down"/></button> })}
         </section>
     }
 }
@@ -508,6 +521,7 @@ pub fn Account() -> impl IntoView {
     let app = expect_context::<App>();
     let cloud = app.cloud;
     spawn_local(async move { cloud.load().await });
+    let expanded = RwSignal::new(HashSet::<String>::new());
     view! {
         <main class="page sheet-page account">
             <Top page=Page::Account/>
@@ -520,7 +534,7 @@ pub fn Account() -> impl IntoView {
             {move || match cloud.ready.get() {
                 None => view! { <div class="skel"></div> }.into_any(),
                 Some(Err(e)) => view! { <p class="bad" role="alert">{e}</p> }.into_any(),
-                Some(Ok(())) => cloud.providers.get().into_iter().map(|p| view! { <ProviderCard p=p/> }).collect_view().into_any(),
+                Some(Ok(())) => cloud.providers.get().into_iter().map(|p| view! { <ProviderCard p=p open=expanded/> }).collect_view().into_any(),
             }}
             <p class="soft sealed"><Icon name="shield"/>"Keys are encrypted with AES-256. The key that opens them is made from a cookie only this browser has, so nobody can read them from the database."</p>
             <h2 class="cap">"Local AI"</h2>

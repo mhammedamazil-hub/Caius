@@ -249,6 +249,10 @@ async fn route(core: &Arc<Core>, r: &Incoming) -> Reply {
         };
     }
 
+    if r.path == "/api/caius/workspace" && r.method == "GET" {
+        return Reply::ok(json!({"id": core.store.workspace()}));
+    }
+
     if let Some(id) = r.path.strip_prefix("/api/caius/state/") {
         return match (r.method.as_str(), core.store.state_get(id)) {
             ("GET", Some(s)) => Reply { status: 200, mime: "application/json".into(), body: s.into_bytes(), extra: vec![] },
