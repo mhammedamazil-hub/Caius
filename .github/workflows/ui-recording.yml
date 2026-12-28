@@ -19,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fetch the interface fonts
+        run: scripts/fetch-fonts.sh
+
       - name: Build the interface
         working-directory: rust
         run: |
