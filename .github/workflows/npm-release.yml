@@ -44,9 +44,30 @@ jobs:
       - name: Publish (platform packages first, the caius-code wrapper last)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           test -n "$NODE_AUTH_TOKEN" || { echo "::error::Add the secret NPM_TOKEN first."; exit 1; }
+          version="${TAG#v}"
+          publish() { # folder
+            local name version_now
+            name=$(node -p "require('./$1/package.json').name")
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already on npm, skipping"
+              return 0
+            fi
+            for attempt in 1 2 3; do
+              if (cd "$1" && npm publish --access public); then
+                echo "published $name@$version"
+                return 0
+              fi
+              echo "::warning::publish of $name failed (attempt $attempt), retrying"
+              sleep 20
+            done
+            echo "::error::could not publish $name@$version"
+            return 1
+          }
           for d in npm/out/caius-code-*/; do
-            (cd "$d" && npm publish --access public)
+            publish "${d%/}"
           done
-          (cd npm/out/caius-code && npm publish --access public)
+          publish npm/out/caius-code
+          echo "all published"
