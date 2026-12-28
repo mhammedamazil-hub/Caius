@@ -1,0 +1,116 @@
+name: Android app (on-device Caius)
+
+# Builds rust-android/: the full Caius assistant that runs on the phone itself.
+# Produces signed APKs per ABI plus a universal APK, uploaded as the "caius-local-apk" artifact.
+# (The remote-control app in android/ is built by ci.yml and release.yml.)
+
+on:
+  push:
+    paths:
+      - "rust-android/**"
+      - "rust/**"
+      - "public/caius/**"
+      - "scripts/vendor-voice.mjs"
+      - ".github/workflows/rust-android.yml"
+  pull_request:
+    paths:
+      - "rust-android/**"
+      - "rust/**"
+      - "public/caius/**"
+      - "scripts/vendor-voice.mjs"
+      - ".github/workflows/rust-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-android-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  apk:
+    name: Build APKs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CAIUS_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+
+      - name: Install Rust targets
+        run: |
+          rustup target add wasm32-unknown-unknown
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Install build tools (cargo-ndk, wasm-bindgen)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk@4.1.2,wasm-bindgen@0.2.131
+
+      - name: Install Android platform and build tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust
+            rust-android
+
+      - name: Pack the web interface into the app
+        # build-ui.sh needs the speech engine files, which come from the transformers.js package.
+        run: |
+          npm install --no-save --no-package-lock @huggingface/transformers@4.3.2
+          rust-android/scripts/build-ui.sh
+
+      - name: Build the Rust core for each ABI
+        run: rust-android/scripts/build.sh
+
+      - name: Build and sign the APKs
+        working-directory: rust-android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export CAIUS_KEYSTORE="$RUNNER_TEMP/caius.jks" CAIUS_KEYSTORE_PASSWORD="$STORE_PASSWORD" CAIUS_KEY_ALIAS="$ALIAS" CAIUS_KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$CAIUS_KEYSTORE"
+          else
+            echo "::warning::Signed with a key made for this run. These APKs are for testing and cannot be updated later."
+            export CAIUS_KEYSTORE_PASSWORD=testing-only CAIUS_KEY_ALIAS=test CAIUS_KEY_PASSWORD=testing-only
+            keytool -genkeypair -keystore "$CAIUS_KEYSTORE" -storepass "$CAIUS_KEYSTORE_PASSWORD" -alias test -keyalg RSA -keysize 3072 -validity 30 -dname "CN=Caius test"
+          fi
+          gradle assembleRelease --console=plain
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cd app/build/outputs/apk/release
+          cp app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/out/caius-local-aarch64.apk"
+          cp app-armeabi-v7a-release.apk "$GITHUB_WORKSPACE/out/caius-local-armv7.apk"
+          cp app-x86_64-release.apk "$GITHUB_WORKSPACE/out/caius-local-x86_64.apk"
+          cp app-universal-release.apk "$GITHUB_WORKSPACE/out/caius-local-universal.apk"
+          for f in "$GITHUB_WORKSPACE"/out/*.apk; do
+            "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$f"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caius-local-apk
+          path: out/*.apk
+          if-no-files-found: error
