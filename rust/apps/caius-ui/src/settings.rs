@@ -134,7 +134,7 @@ pub fn Account() -> impl IntoView {
         <main class="page sheet-page">
             <Top page=Page::Account/>
             <label class="line"><span class="what">"Your name"<small>"Shown at the bottom of the sidebar. Caius has no online account."</small></span>
-                <input class="short" maxlength="40" prop:value=app.name on:input=move |e| { let n = event_target_value(&e); bridge::remember("name", &n); app.name.set(n) }/>
+                <input class="short" maxlength="40" prop:value=app.name on:input=move |e| { app.set_name(event_target_value(&e)) }/>
             </label>
             {bridge::phone().then(|| view! {
                 <div class="line"><span class="what">{format!("Controls {computer}")}<small>"Caius works on that computer. This phone shows it and sends your answers."</small></span>

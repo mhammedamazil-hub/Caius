@@ -510,12 +510,18 @@ pub fn Chat() -> impl IntoView {
     let picker = NodeRef::<leptos::html::Input>::new();
     let home = Memo::new(move |_| app.session.with(Option::is_none) && app.items.with(Vec::is_empty));
     // The browser and the Android app keep the name with the chats. It is asked for once.
-    let name = RwSignal::new(String::new());
+    let name = app.name;
     let known = RwSignal::new(false);
     if bridge::web() {
         spawn_local(async move {
             web::ready().await;
-            name.set(web::with(|s| s.name.clone()).unwrap_or_default());
+            // The workspace keeps the name too. Use it when this phone has no cached copy.
+            if let Some(saved) = web::with(|s| s.name.clone()).filter(|n| !n.is_empty())
+                && name.get_untracked().is_empty()
+            {
+                name.set(saved.clone());
+                bridge::remember("name", &saved);
+            }
             known.set(true);
         });
     }
@@ -665,7 +671,7 @@ pub fn Chat() -> impl IntoView {
                         }
                     }}</h1>
                     <p>"How can I help you today?"</p>
-                    <Show when=move || known.get() && name.get().is_empty()><Onboarding name=name/></Show>
+                    <Show when=move || known.get() && name.get().is_empty()><Onboarding app=app/></Show>
                 </div>
             </Show>
             <Show when=move || !home.get()>
@@ -771,16 +777,14 @@ mod tests {
 
 /// The first visit asks what to call the person. The answer is kept with the chats.
 #[component]
-fn Onboarding(name: RwSignal<String>) -> impl IntoView {
+fn Onboarding(app: App) -> impl IntoView {
     let draft = RwSignal::new(String::new());
     let keep = move || {
         let n: String = draft.get_untracked().trim().chars().take(40).collect();
         if n.is_empty() {
             return;
         }
-        web::with(|s| s.name = n.clone());
-        web::save(0.0);
-        name.set(n);
+        app.set_name(n);
     };
     view! {
         <form class="onboard" on:submit=move |e| { e.prevent_default(); keep(); }>

@@ -206,13 +206,22 @@ pub struct App {
 }
 
 impl App {
+    /// The only place a name is set. The sidebar, greeting, settings and Account all read `name`,
+    /// and the name is also kept in the workspace so it survives a restart.
+    pub fn set_name(self, n: String) {
+        bridge::remember("name", &n);
+        web::with(|s| s.name = n.clone());
+        web::save(0.0);
+        self.name.set(n);
+    }
+
     fn new() -> App {
         let theme = match bridge::recall("theme").as_deref() {
             Some("light") => Theme::Light,
             Some("dark") => Theme::Dark,
             _ => Theme::System,
         };
-        let name = bridge::recall("name").unwrap_or_else(|| if bridge::desktop() { "You" } else { "Alice" }.into());
+        let name = bridge::recall("name").unwrap_or_else(|| if bridge::desktop() { "You" } else { "" }.into());
         let prefs = prefs::Prefs::load();
         App {
             page: RwSignal::new(Page::Chat),

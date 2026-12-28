@@ -543,7 +543,7 @@ pub fn Account() -> impl IntoView {
             <h2 class="cap">"You"</h2>
             <section class="rows-card you-card">
                 <label class="acc-row"><span class="acc-text"><strong>"Your name"</strong><small>"Shown at the bottom of the sidebar"</small></span>
-                    <input class="short" maxlength="40" prop:value=app.name on:input=move |e| { let n = event_target_value(&e); bridge::remember("name", &n); app.name.set(n) }/></label>
+                    <input class="short" maxlength="40" prop:value=app.name on:input=move |e| { app.set_name(event_target_value(&e)) }/></label>
                 <div class="acc-row"><span class="acc-text"><strong>"Your chats"</strong><small>"Save them as one Markdown file"</small></span>
                     <button class="pill" on:click=move |_| files::save_all(app)>"Download"</button></div>
             </section>
