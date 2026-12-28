@@ -139,6 +139,9 @@ jobs:
         with:
           workspaces: rust
 
+      - name: Fetch the interface fonts
+        run: scripts/fetch-fonts.sh
+
       - name: Build the web interface
         working-directory: rust
         run: cargo xtask ui ../public/caius

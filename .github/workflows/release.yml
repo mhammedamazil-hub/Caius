@@ -45,6 +45,9 @@ jobs:
         with: { node-version: 22, cache: npm }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: rust }
+      - name: Fetch the interface fonts
+        run: scripts/fetch-fonts.sh
+
       - name: Build the interface
         working-directory: rust
         run: |
