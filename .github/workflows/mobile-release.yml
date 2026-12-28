@@ -135,6 +135,10 @@ jobs:
         with:
           packages: "platforms;android-35 build-tools;35.0.0"
 
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
@@ -163,7 +167,7 @@ jobs:
           test -n "$KEYSTORE" || { echo "::error::ANDROID_KEYSTORE_BASE64 is not set"; exit 1; }
           export CAIUS_KEYSTORE="$RUNNER_TEMP/caius.jks" CAIUS_KEYSTORE_PASSWORD="$STORE_PASSWORD" CAIUS_KEY_ALIAS="$ALIAS" CAIUS_KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
           echo "$KEYSTORE" | base64 -d > "$CAIUS_KEYSTORE"
-          ./gradlew assembleRelease --console=plain
+          gradle assembleRelease --console=plain
           mkdir -p "$GITHUB_WORKSPACE/out"
           cd app/build/outputs/apk/release
           cp app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/out/aarch64-signed.apk"
