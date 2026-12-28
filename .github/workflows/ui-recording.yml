@@ -34,12 +34,15 @@ jobs:
           python3 -m pip install --user playwright
           python3 -m playwright install --with-deps chromium
 
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Record
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 --directory rust/apps/caius-ui/dist > /tmp/http.log 2>&1 &
           sleep 2
           set -o pipefail
-          python3 scripts/record-logo.py 2>&1 | tee /tmp/record.log
+          python3 scripts/record-logo.py
 
       - name: Keep the diagnostics
         if: always()
@@ -59,8 +62,6 @@ jobs:
       - name: Commit the files to this branch
         if: always()
         run: |
-          cp /tmp/record.log docs/screenshots/recording-log.txt 2>/dev/null || true
-          cat /tmp/http.log >> docs/screenshots/recording-log.txt 2>/dev/null || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/screenshots/
