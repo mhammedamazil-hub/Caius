@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "The main window may listen to events. All other access goes through the `ask` command.",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}

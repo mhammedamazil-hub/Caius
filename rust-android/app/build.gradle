@@ -1,0 +1,71 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.caius.local'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "dev.caius.local"
+        minSdk 26
+        targetSdk 35
+        versionCode = (System.getenv("CAIUS_VERSION_CODE") ?: "1").toInteger()
+        versionName = System.getenv("CAIUS_VERSION") ?: "0.1.0"
+    }
+
+    splits.abi {
+        enable true
+        reset()
+        include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        universalApk true
+    }
+
+    def store = System.getenv("CAIUS_KEYSTORE")
+    signingConfigs {
+        if (store != null && store.length() > 0) {
+            create("release") {
+                storeFile = file(store)
+                storePassword = System.getenv("CAIUS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CAIUS_KEY_ALIAS")
+                keyPassword = System.getenv("CAIUS_KEY_PASSWORD") ?: System.getenv("CAIUS_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Without uploaded signing secrets (like on a fresh fork) it signs with the debug key,
+            // so every workflow run produces an installable APK right away.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+        resources {
+            merges += ["META-INF/LICENSE*"]
+        }
+    }
+
+    androidResources {
+        noCompress += ["woff2"]
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+dependencies {
+    // Intentionally empty: only Android framework classes are used.
+}

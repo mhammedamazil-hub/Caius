@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Caius
+Comment=One assistant for chat and code
+Exec=caius-app
+Icon=org.caius.desktop
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=caius-app

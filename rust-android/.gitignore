@@ -1,0 +1,8 @@
+/target
+/app/build
+/app/src/main/jniLibs/*
+/app/src/main/assets/ui/*
+!app/src/main/jniLibs/.gitkeep
+!app/src/main/assets/ui/.gitkeep
+/local.properties
+*.keystore

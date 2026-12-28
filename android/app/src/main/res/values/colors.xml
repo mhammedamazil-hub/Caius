@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="back">#FDFDFE</color><color name="ink">#15161C</color><color name="soft">#63646F</color><color name="accent">#4D67FB</color><color name="on_accent">#FFFFFF</color><color name="danger">#B3261E</color>
+    <color name="icon_back">#4D67FB</color>
+</resources>

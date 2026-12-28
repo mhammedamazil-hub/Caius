@@ -1,0 +1,4 @@
+/target
+/apps/caius-ui/dist
+/apps/caius-app/gen
+.caius/local.toml

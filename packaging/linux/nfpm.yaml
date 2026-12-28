@@ -1,0 +1,21 @@
+# deb, rpm and Arch packages with the desktop app. Variables come from the release workflow.
+name: caius
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: Caius <caius@users.noreply.github.com>
+description: One assistant for chat and code that runs on your own computer.
+homepage: https://github.com/${REPO}
+license: MIT OR Apache-2.0
+contents:
+  - { src: "${STAGE}/caius", dst: /usr/bin/caius }
+  - { src: "${STAGE}/caiusd", dst: /usr/bin/caiusd }
+  - { src: "${STAGE}/caius-app", dst: /usr/bin/caius-app }
+  - { src: packaging/linux/caius.desktop, dst: /usr/share/applications/org.caius.desktop.desktop }
+  - { src: rust/apps/caius-app/icons/icon.png, dst: /usr/share/icons/hicolor/512x512/apps/org.caius.desktop.png }
+overrides:
+  deb: { depends: [libwebkit2gtk-4.1-0, libgtk-3-0, git] }
+  rpm: { depends: [webkit2gtk4.1, gtk3, git] }
+  archlinux: { depends: [webkit2gtk-4.1, gtk3, git] }

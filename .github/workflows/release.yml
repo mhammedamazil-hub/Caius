@@ -1,0 +1,357 @@
+name: Release
+
+# A tag such as v0.2.0 makes a release. A manual run builds the same files without publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    name: Interface and web version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that a release can be signed
+        if: github.ref_type == 'tag'
+        env:
+          GPG: ${{ secrets.RELEASE_GPG_KEY }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$GPG" ] && [ -n "$KEYSTORE" ] || { echo "::error::Add the secrets RELEASE_GPG_KEY and ANDROID_KEYSTORE_BASE64 first. See docs/RELEASING.md."; exit 1; }
+      - id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but rust/Cargo.toml says $version."; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust }
+      - name: Build the interface
+        working-directory: rust
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo xtask ui ../public/caius
+          cargo xtask server ../src/server
+      - name: Build the web version
+        env:
+          DATABASE_URL: postgresql://unused:unused@127.0.0.1:5432/unused
+          NEXT_OUTPUT: standalone
+        run: |
+          npm ci && npm run build
+          cp -r public .next/standalone/public
+          cp -r .next/static .next/standalone/.next/static
+          cp -r drizzle.config.json src/db/schema.ts packaging/WEB.md .next/standalone/
+          rm -f .next/standalone/.env
+          mkdir out && (cd .next/standalone && zip -qry ../../out/caius-web.zip .)
+      - uses: actions/upload-artifact@v4
+        with: { name: interface, path: rust/apps/caius-ui/dist }
+      - uses: actions/upload-artifact@v4
+        with: { name: out-web, path: out }
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported Ubuntu, so the files also run on older systems.
+        include:
+          - { arch: x86_64, deb: amd64, runner: ubuntu-22.04 }
+          - { arch: aarch64, deb: arm64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ARCH: ${{ matrix.deb }}
+      NAME: caius-linux-${{ matrix.arch }}
+      REPO: ${{ github.repository }}
+      STAGE: stage
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: interface, path: rust/apps/caius-ui/dist }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev xdg-utils zsync flatpak flatpak-builder elfutils desktop-file-utils
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust, key: release }
+      - name: Build
+        run: |
+          (cd rust && cargo build --locked --release -p caius-cli -p caiusd)
+          (cd rust/apps/caius-app && npx --yes @tauri-apps/cli@2 build --bundles appimage)
+          mkdir -p out stage
+          cp rust/target/release/{caius,caiusd,caius-app} stage/
+      - name: Archive
+        run: |
+          mkdir "$NAME" && cp stage/* rust/README.md "$NAME"/
+          tar czf "out/$NAME.tar.gz" "$NAME"
+      - name: Packages for Debian, Fedora and Arch
+        run: |
+          curl -sSfL "https://github.com/goreleaser/nfpm/releases/download/v2.43.1/nfpm_2.43.1_Linux_${{ matrix.arch == 'aarch64' && 'arm64' || 'x86_64' }}.tar.gz" | sudo tar xz -C /usr/local/bin nfpm
+          nfpm package -f packaging/linux/nfpm.yaml -p deb -t "out/$NAME.deb"
+          nfpm package -f packaging/linux/nfpm.yaml -p rpm -t "out/$NAME.rpm"
+          nfpm package -f packaging/linux/nfpm.yaml -p archlinux -t "out/$NAME.pkg.tar.zst"
+      - name: AppImage that updates itself in place
+        run: |
+          image=$(ls "$PWD"/rust/target/release/bundle/appimage/*.AppImage)
+          (cd "$RUNNER_TEMP" && "$image" --appimage-extract > /dev/null)
+          curl -sSfL -o tool "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-${{ matrix.arch }}.AppImage" && chmod +x tool
+          cd out
+          ARCH=${{ matrix.arch }} ../tool -u "gh-releases-zsync|${REPO%/*}|${REPO#*/}|latest|$NAME.AppImage.zsync" "$RUNNER_TEMP/squashfs-root" "$NAME.AppImage"
+          [ -s "$NAME.AppImage.zsync" ] || zsyncmake -u "$NAME.AppImage" -o "$NAME.AppImage.zsync" "$NAME.AppImage"
+      - name: Flatpak
+        run: |
+          mkdir -p flat/stage && cp stage/* packaging/linux/caius.desktop flat/stage/ && cp rust/apps/caius-app/icons/icon.png flat/stage/ && cp packaging/linux/flatpak.yml flat/
+          cd flat
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --repo=repo build flatpak.yml
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo "../out/$NAME.flatpak" org.caius.desktop
+      - name: Container image
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${REPO,,}:$VERSION-${{ matrix.arch }}"
+          [ "$GITHUB_REF_TYPE" = tag ] || image="ghcr.io/${REPO,,}:test-${{ matrix.arch }}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --push --provenance=false --label "org.opencontainers.image.source=https://github.com/$REPO" -t "$image" -f packaging/Dockerfile stage
+          docker buildx imagetools inspect --raw "$image" > "out/$NAME.oci-manifest.json"
+      - uses: actions/upload-artifact@v4
+        with: { name: "out-linux-${{ matrix.arch }}", path: out }
+
+  linux-riscv64:
+    name: Linux riscv64 (terminal version)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ARCH: riscv64
+      REPO: ${{ github.repository }}
+      STAGE: stage
+      NAME: caius-linux-riscv64
+      TARGET: riscv64gc-unknown-linux-gnu
+      CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER: riscv64-linux-gnu-gcc
+      CC_riscv64gc_unknown_linux_gnu: riscv64-linux-gnu-gcc
+      CXX_riscv64gc_unknown_linux_gnu: riscv64-linux-gnu-g++
+      AR_riscv64gc_unknown_linux_gnu: riscv64-linux-gnu-ar
+      BINDGEN_EXTRA_CLANG_ARGS_riscv64gc_unknown_linux_gnu: --sysroot=/usr/riscv64-linux-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-riscv64-linux-gnu g++-riscv64-linux-gnu cmake libclang-dev
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust, key: release }
+      - run: |
+          (cd rust && rustup target add "$TARGET" && cargo install bindgen-cli --locked && cargo build --locked --release --target "$TARGET" -p caius-cli -p caiusd)
+          mkdir -p out stage "$NAME"
+          cp "rust/target/$TARGET/release/"{caius,caiusd} stage/
+          cp stage/* rust/README.md "$NAME"/ && tar czf "out/$NAME.tar.gz" "$NAME"
+          curl -sSfL https://github.com/goreleaser/nfpm/releases/download/v2.43.1/nfpm_2.43.1_Linux_x86_64.tar.gz | sudo tar xz -C /usr/local/bin nfpm
+          nfpm package -f packaging/linux/nfpm-cli.yaml -p deb -t "out/$NAME.deb"
+          nfpm package -f packaging/linux/nfpm-cli.yaml -p rpm -t "out/$NAME.rpm"
+      - uses: actions/upload-artifact@v4
+        with: { name: out-linux-riscv64, path: out }
+
+  freebsd:
+    name: FreeBSD ${{ matrix.arch }} (terminal version)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    # The aarch64 system is emulated, which is slow.
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      NAME: caius-freebsd-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.3"
+          arch: ${{ matrix.arch == 'aarch64' && 'aarch64' || '' }}
+          envs: "VERSION NAME"
+          usesh: true
+          mem: 8192
+          prepare: |
+            mkdir -p /usr/local/etc/pkg/repos
+            echo 'FreeBSD: { url: "pkg+http://pkg.FreeBSD.org/${ABI}/latest" }' > /usr/local/etc/pkg/repos/FreeBSD.conf
+            pkg update -f && pkg install -y rust git cmake
+          run: sh packaging/freebsd.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: "out-freebsd-${{ matrix.arch }}", path: out }
+
+  macos:
+    name: macOS universal
+    needs: prepare
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: interface, path: rust/apps/caius-ui/dist }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust, key: release }
+      - name: Use the Apple certificate if there is one
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then
+            echo "::warning::No Apple certificate: macOS will warn before opening the app."
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"; exit
+          fi
+          {
+            echo "APPLE_CERTIFICATE=$CERTIFICATE"; echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"; echo "APPLE_SIGNING_IDENTITY=$IDENTITY"
+            echo "APPLE_ID=$APPLE_ID"; echo "APPLE_PASSWORD=$PASSWORD"; echo "APPLE_TEAM_ID=$TEAM"
+          } >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: rust
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --locked --release --target "$t" -p caius-cli -p caiusd; done
+          (cd apps/caius-app && npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg)
+          mkdir -p ../out ../cli
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg ../out/caius-macos-universal.dmg
+          for b in caius caiusd; do
+            lipo -create -output "../cli/$b" "target/aarch64-apple-darwin/release/$b" "target/x86_64-apple-darwin/release/$b"
+            [ "$APPLE_SIGNING_IDENTITY" != - ] || codesign --force --sign - "../cli/$b"
+          done
+          cp README.md ../cli/ && cd ../cli && zip -qr ../out/caius-cli-macos-universal.zip .
+      - uses: actions/upload-artifact@v4
+        with: { name: out-macos, path: out }
+
+  windows:
+    name: Windows ${{ matrix.arch }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: windows-2025 }
+          - { arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    env:
+      NAME: caius-windows-${{ matrix.arch }}
+      # Symbol files make crash reports readable. They ship apart from the program.
+      CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+      CARGO_PROFILE_RELEASE_STRIP: none
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: interface, path: rust/apps/caius-ui/dist }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust, key: release }
+      - name: Build
+        run: |
+          (cd rust && cargo build --locked --release -p caius-cli -p caiusd)
+          (cd rust/apps/caius-app && npx --yes @tauri-apps/cli@2 build --bundles msi)
+          mkdir -p out portable symbols
+          cp rust/target/release/bundle/msi/*.msi "out/$NAME.msi"
+          cp rust/target/release/{caius,caiusd,caius-app}.exe rust/README.md portable/
+          cp rust/target/release/{caius,caiusd,caius_app}.pdb symbols/
+          (cd portable && 7z a -tzip "../out/$NAME-portable.zip" .)
+          (cd symbols && 7z a -tzip "../out/$NAME-symbols.zip" .)
+      - uses: actions/upload-artifact@v4
+        with: { name: "out-windows-${{ matrix.arch }}", path: out }
+
+  android:
+    name: Android (remote control)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    env:
+      CAIUS_VERSION: ${{ needs.prepare.outputs.version }}
+      CAIUS_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: interface, path: public/caius }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rust, key: release }
+      - name: Build the Rust side
+        working-directory: rust
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked --version 4.1.2
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -P 26 -o ../android/app/src/main/jniLibs build --locked --release -p caius-android
+      - name: Build and sign the app
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export CAIUS_KEYSTORE="$RUNNER_TEMP/caius.jks" CAIUS_KEYSTORE_PASSWORD="$STORE_PASSWORD" CAIUS_KEY_ALIAS="$ALIAS" CAIUS_KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$CAIUS_KEYSTORE"
+          else
+            echo "::warning::Signed with a key made for this run. These files are for testing and cannot be updated later."
+            export CAIUS_KEYSTORE_PASSWORD=testing-only CAIUS_KEY_ALIAS=test CAIUS_KEY_PASSWORD=testing-only
+            keytool -genkeypair -keystore "$CAIUS_KEYSTORE" -storepass "$CAIUS_KEYSTORE_PASSWORD" -alias test -keyalg RSA -keysize 3072 -validity 30 -dname "CN=Caius test"
+          fi
+          (cd android && ./gradlew assembleRelease --console=plain)
+          mkdir out && cd android/app/build/outputs/apk/release
+          cp app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/out/caius-aarch64-signed.apk"
+          cp app-armeabi-v7a-release.apk "$GITHUB_WORKSPACE/out/caius-armv7-signed.apk"
+          cp app-x86_64-release.apk "$GITHUB_WORKSPACE/out/caius-x86_64-signed.apk"
+          cp app-universal-release.apk "$GITHUB_WORKSPACE/out/caius-universal-signed.apk"
+          for f in "$GITHUB_WORKSPACE"/out/*.apk; do "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$f"; done
+      - uses: actions/upload-artifact@v4
+        with: { name: out-android, path: out }
+
+  publish:
+    name: Sign, check and publish
+    needs: [prepare, linux, linux-riscv64, freebsd, macos, windows, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: out-*, path: out, merge-multiple: true }
+      - name: Sign
+        env:
+          KEY: ${{ secrets.RELEASE_GPG_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            gpg --batch --import <<< "$KEY"
+          else
+            echo "::warning::Signed with a key made for this run, for testing only."
+            gpg --batch --passphrase '' --quick-generate-key 'Caius test <test@example.invalid>' ed25519 sign 1d
+          fi
+          packaging/sign.sh out "$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')"
+          packaging/check-assets.sh out
+      - uses: actions/upload-artifact@v4
+        with: { name: release, path: out }
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --verify-tag --generate-notes --title "Caius $GITHUB_REF_NAME"

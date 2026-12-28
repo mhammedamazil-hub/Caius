@@ -1,0 +1,32 @@
+[package]
+name = "caius-composio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The HTTP client for computers and phones. The browser page brings its own.
+native = ["dep:reqwest"]
+
+[dependencies]
+async-trait.workspace = true
+caius-protocol.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+reqwest = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio.workspace = true
+wiremock.workspace = true
+
+[[test]]
+name = "mock"
+required-features = ["native"]
