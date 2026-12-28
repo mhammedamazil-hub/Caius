@@ -7,8 +7,6 @@ const { spawnSync } = require("child_process");
 const packages = {
   "linux-x64": "caius-code-linux-x64",
   "linux-arm64": "caius-code-linux-arm64",
-  "freebsd-x64": "caius-code-freebsd-x64",
-  "freebsd-arm64": "caius-code-freebsd-arm64",
   "darwin-x64": "caius-code-darwin",
   "darwin-arm64": "caius-code-darwin",
   "win32-x64": "caius-code-win32-x64",

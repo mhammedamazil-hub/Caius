@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p release-files
           gh release download "$TAG" -D release-files \
-            -p 'linux-*.tar.gz' -p 'freebsd-*.tar.gz' -p 'cli-macos-universal.zip' -p 'windows-*-portable.zip'
+            -p 'linux-*.tar.gz' -p 'cli-macos-universal.zip' -p 'windows-*-portable.zip'
           ls -la release-files
 
       - name: Build the npm packages

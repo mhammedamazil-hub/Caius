@@ -1,7 +1,3 @@
-freebsd-aarch64.pkg
-freebsd-aarch64.tar.gz
-freebsd-x86_64.pkg
-freebsd-x86_64.tar.gz
 linux-aarch64.AppImage
 linux-aarch64.AppImage.asc
 linux-aarch64.AppImage.zsync

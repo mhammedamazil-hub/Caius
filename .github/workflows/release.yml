@@ -183,37 +183,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: out-linux-riscv64, path: out }
 
-  freebsd:
-    name: FreeBSD ${{ matrix.arch }} (terminal version)
-    if: ${{ inputs.only != 'macos' }}
-    needs: prepare
-    runs-on: ubuntu-24.04
-    # The aarch64 system is emulated, which is slow.
-    timeout-minutes: 350
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x86_64, aarch64]
-    env:
-      VERSION: ${{ needs.prepare.outputs.version }}
-      NAME: freebsd-${{ matrix.arch }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: vmactions/freebsd-vm@v1
-        with:
-          release: "14.3"
-          arch: ${{ matrix.arch == 'aarch64' && 'aarch64' || '' }}
-          envs: "VERSION NAME"
-          usesh: true
-          mem: 8192
-          prepare: |
-            env ASSUME_ALWAYS_YES=yes pkg bootstrap -f
-            env ASSUME_ALWAYS_YES=yes pkg update -f
-            env ASSUME_ALWAYS_YES=yes pkg install -y rust git cmake
-          run: sh packaging/freebsd.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: "out-freebsd-${{ matrix.arch }}", path: out }
-
   macos:
     name: macOS universal
     needs: prepare
@@ -349,7 +318,7 @@ jobs:
 
   publish:
     name: Sign, check and publish
-    needs: [prepare, linux, linux-riscv64, freebsd, macos, windows, android]
+    needs: [prepare, linux, linux-riscv64, macos, windows, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

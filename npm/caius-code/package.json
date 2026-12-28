@@ -10,8 +10,6 @@
   "optionalDependencies": {
     "caius-code-linux-x64": "0.0.0",
     "caius-code-linux-arm64": "0.0.0",
-    "caius-code-freebsd-x64": "0.0.0",
-    "caius-code-freebsd-arm64": "0.0.0",
     "caius-code-darwin": "0.0.0",
     "caius-code-win32-x64": "0.0.0",
     "caius-code-win32-arm64": "0.0.0"
