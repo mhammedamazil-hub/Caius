@@ -2,8 +2,6 @@
 
 **One assistant for chat and code that runs on your own computer.** Talk to it in a desktop window or a terminal, and control it from your phone over an encrypted connection. Written in Rust. No account, no telemetry, and no online service is required.
 
-![Caius on a phone, choosing models](docs/screenshots/phone-models.jpg)
-
 ---
 
 ## Contents
