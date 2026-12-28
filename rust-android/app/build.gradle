@@ -66,6 +66,16 @@ android {
     }
 }
 
+// The version must match the rustls-platform-verifier-android crate in Cargo.lock.
+def verifierAndroidVersion = {
+    def lines = rootProject.file("Cargo.lock").readLines()
+    def idx = lines.findIndexOf { it.trim() == 'name = "rustls-platform-verifier-android"' }
+    def line = idx < 0 ? null : lines.drop(idx + 1).find { it.trim().startsWith("version = ") }
+    if (line == null) throw new GradleException("rustls-platform-verifier-android not found in Cargo.lock")
+    return line.substring(line.indexOf('"') + 1, line.lastIndexOf('"'))
+}()
+
 dependencies {
-    // Intentionally empty: only Android framework classes are used.
+    // Kotlin half of rustls-platform-verifier. Rust calls it at startup (lib.rs init_with_env).
+    implementation "org.rustls:rustls-platform-verifier:${verifierAndroidVersion}"
 }
