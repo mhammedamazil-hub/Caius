@@ -7,8 +7,8 @@ const { spawnSync } = require("child_process");
 const packages = {
   "linux-x64": "caius-code-linux-x64",
   "linux-arm64": "caius-code-linux-arm64",
-  "win32-x64": "caius-code-win32-x64",
-  "win32-arm64": "caius-code-win32-arm64",
+  "win32-x64": "caius-code-windows-x64",
+  "win32-arm64": "caius-code-windows-arm64",
 };
 
 const key = `${process.platform}-${process.arch}`;
