@@ -64,7 +64,7 @@ jobs:
           cp -r .next/static .next/standalone/.next/static
           cp -r drizzle.config.json src/db/schema.ts packaging/WEB.md .next/standalone/
           rm -f .next/standalone/.env
-          mkdir out && (cd .next/standalone && zip -qry ../../out/caius-web.zip .)
+          mkdir out && (cd .next/standalone && zip -qry ../../out/web.zip .)
       - uses: actions/upload-artifact@v4
         with: { name: interface, path: rust/apps/caius-ui/dist }
       - uses: actions/upload-artifact@v4
@@ -87,7 +87,7 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       ARCH: ${{ matrix.deb }}
-      NAME: caius-linux-${{ matrix.arch }}
+      NAME: linux-${{ matrix.arch }}
       REPO: ${{ github.repository }}
       STAGE: stage
       APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -152,7 +152,7 @@ jobs:
       ARCH: riscv64
       REPO: ${{ github.repository }}
       STAGE: stage
-      NAME: caius-linux-riscv64
+      NAME: linux-riscv64
       TARGET: riscv64gc-unknown-linux-gnu
       CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER: riscv64-linux-gnu-gcc
       CC_riscv64gc_unknown_linux_gnu: riscv64-linux-gnu-gcc
@@ -187,7 +187,7 @@ jobs:
         arch: [x86_64, aarch64]
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
-      NAME: caius-freebsd-${{ matrix.arch }}
+      NAME: freebsd-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
       - uses: vmactions/freebsd-vm@v1
@@ -239,12 +239,12 @@ jobs:
           for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --locked --release --target "$t" -p caius-cli -p caiusd; done
           (cd apps/caius-app && npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg)
           mkdir -p ../out ../cli
-          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg ../out/caius-macos-universal.dmg
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg ../out/macos-universal.dmg
           for b in caius caiusd; do
             lipo -create -output "../cli/$b" "target/aarch64-apple-darwin/release/$b" "target/x86_64-apple-darwin/release/$b"
             [ "$APPLE_SIGNING_IDENTITY" != - ] || codesign --force --sign - "../cli/$b"
           done
-          cp README.md ../cli/ && cd ../cli && zip -qr ../out/caius-cli-macos-universal.zip .
+          cp README.md ../cli/ && cd ../cli && zip -qr ../out/cli-macos-universal.zip .
       - uses: actions/upload-artifact@v4
         with: { name: out-macos, path: out }
 
@@ -259,7 +259,7 @@ jobs:
           - { arch: arm64, runner: windows-11-arm }
     runs-on: ${{ matrix.runner }}
     env:
-      NAME: caius-windows-${{ matrix.arch }}
+      NAME: windows-${{ matrix.arch }}
       # Symbol files make crash reports readable. They ship apart from the program.
       CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
       CARGO_PROFILE_RELEASE_STRIP: none
@@ -295,6 +295,13 @@ jobs:
         with: { name: interface, path: public/caius }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
+      - name: Install Android platform and build tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: rust, key: release }
       - name: Build the Rust side
@@ -319,12 +326,12 @@ jobs:
             export CAIUS_KEYSTORE_PASSWORD=testing-only CAIUS_KEY_ALIAS=test CAIUS_KEY_PASSWORD=testing-only
             keytool -genkeypair -keystore "$CAIUS_KEYSTORE" -storepass "$CAIUS_KEYSTORE_PASSWORD" -alias test -keyalg RSA -keysize 3072 -validity 30 -dname "CN=Caius test"
           fi
-          (cd android && ./gradlew assembleRelease --console=plain)
+          (cd android && gradle assembleRelease --console=plain)
           mkdir out && cd android/app/build/outputs/apk/release
-          cp app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/out/caius-aarch64-signed.apk"
-          cp app-armeabi-v7a-release.apk "$GITHUB_WORKSPACE/out/caius-armv7-signed.apk"
-          cp app-x86_64-release.apk "$GITHUB_WORKSPACE/out/caius-x86_64-signed.apk"
-          cp app-universal-release.apk "$GITHUB_WORKSPACE/out/caius-universal-signed.apk"
+          cp app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/out/aarch64-signed.apk"
+          cp app-armeabi-v7a-release.apk "$GITHUB_WORKSPACE/out/armv7-signed.apk"
+          cp app-x86_64-release.apk "$GITHUB_WORKSPACE/out/x86_64-signed.apk"
+          cp app-universal-release.apk "$GITHUB_WORKSPACE/out/universal-signed.apk"
           for f in "$GITHUB_WORKSPACE"/out/*.apk; do "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$f"; done
       - uses: actions/upload-artifact@v4
         with: { name: out-android, path: out }

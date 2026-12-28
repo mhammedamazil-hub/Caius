@@ -171,20 +171,64 @@ fn CardView(card: Card) -> impl IntoView {
     }
 }
 
+/// Copy text to the clipboard. Used by the buttons under each message.
+fn copy_text(text: String) {
+    let done = window().navigator().clipboard().write_text(&text);
+    spawn_local(async move {
+        let _ = JsFuture::from(done).await;
+    });
+}
+
+/// Read a reply aloud with the browser's speech voice. Nothing is sent anywhere.
+fn read_aloud(text: &str) {
+    let code = format!(
+        "speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance({}));",
+        serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into())
+    );
+    let _ = js_sys::eval(&code);
+}
+
+/// The row under a message: copy, and for replies read aloud and a local thumbs up or down.
+fn message_actions(text: RwSignal<String>, reply: bool) -> AnyView {
+    let liked = RwSignal::new(None::<bool>);
+    view! {
+        <div class="msg-actions">
+            <button class="ib" title="Copy" aria-label="Copy" on:click=move |_| copy_text(text.get_untracked())><Icon name="copy"/></button>
+            {reply.then(|| view! {
+                <button class="ib" title="Read aloud" aria-label="Read aloud" on:click=move |_| read_aloud(&text.get_untracked())><Icon name="speaker"/></button>
+                <button class="ib" class:on=move || liked.get() == Some(true) title="Good answer" aria-label="Good answer" aria-pressed=move || (liked.get() == Some(true)).to_string() on:click=move |_| liked.update(|v| *v = if *v == Some(true) { None } else { Some(true) })><Icon name="thumb-up"/></button>
+                <button class="ib" class:on=move || liked.get() == Some(false) title="Bad answer" aria-label="Bad answer" aria-pressed=move || (liked.get() == Some(false)).to_string() on:click=move |_| liked.update(|v| *v = if *v == Some(false) { None } else { Some(false) })><Icon name="thumb-down"/></button>
+            })}
+        </div>
+    }
+    .into_any()
+}
+
 fn item(i: Item) -> AnyView {
     let t = i.text;
     match i.kind {
-        Kind::You => view! {
-            <div class="you">{move || {
-                let (files, said) = t.with(|t| caius_types::split_attachments(t));
-                view! {
-                    {(!files.is_empty()).then(|| view! { <span class="sent">{files.into_iter().map(|n| view! { <span class="chip"><Icon name="file"/>{n}</span> }).collect_view()}</span> })}
-                    {said}
-                }
-            }}</div>
+        Kind::You => {
+            let typed = RwSignal::new(t.with_untracked(|t| caius_types::split_attachments(t).1));
+            view! {
+                <div class="you">{move || {
+                    let (files, said) = t.with(|t| caius_types::split_attachments(t));
+                    view! {
+                        {(!files.is_empty()).then(|| view! { <span class="sent">{files.into_iter().map(|n| view! { <span class="chip"><Icon name="file"/>{n}</span> }).collect_view()}</span> })}
+                        {said}
+                    }
+                }}</div>
+                {message_actions(typed, false)}
+            }
+            .into_any()
         }
-        .into_any(),
-        Kind::Said => view! { <div class="said">{move || t.with(|t| rich(t))}</div> }.into_any(),
+        Kind::Said => {
+            let plain = RwSignal::new(t.with_untracked(|t| t.clone()));
+            view! {
+                <div class="said">{move || t.with(|t| rich(t))}</div>
+                {message_actions(plain, true)}
+            }
+            .into_any()
+        }
         Kind::Note => view! { <div class="note">{t}</div> }.into_any(),
         Kind::Bad => view! { <div class="bad" role="alert">{t}</div> }.into_any(),
         Kind::Report => view! { <pre class="report">{t}</pre> }.into_any(),
