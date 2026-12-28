@@ -1,9 +1,12 @@
 name: UI recording
 
 # Builds the interface, records the logo reveal (the fire) and commits the files to docs/screenshots/
-# on the branch this runs from. Run by hand: Actions → UI recording → Run workflow.
+# on the branch this runs from. Runs on a push that changes the interface or this workflow.
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/b3102d1c-caius]
+    paths: [".github/workflows/ui-recording.yml", "scripts/record-logo.py", "rust/apps/caius-ui/**"]
 
 permissions:
   contents: write
