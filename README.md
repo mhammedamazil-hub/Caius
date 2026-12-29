@@ -297,3 +297,10 @@ For how to set up a development machine and how the folders fit together, see [`
 ## License
 
 MIT or Apache-2.0, your choice. This is a placeholder until the owner decides.
+
+---
+
+## Star history
+
+![Star History Chart](docs/screenshots/star-history.svg)
+
